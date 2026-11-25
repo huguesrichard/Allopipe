@@ -393,7 +393,7 @@ class TestCohortNormalization:
         result = pd.read_csv(ams_dir / "AMS_df.tsv", sep="\t")
         expected = pd.DataFrame({
             "pair": ["P1", "P2", "P10"],
-            "ams_giab": [10, 20, 31],
+            "ams_raw": [10, 20, 31],
             "common_ref": [2, 3, 4],
             "total_ref": [4, 4, 4],
             "ref_ratio": [0.5, 0.75, 1.0],
@@ -409,7 +409,7 @@ class TestCohortNormalization:
         _, ams_pkls, donors, recipients = self.cohort_files(tmp_path, last_score)
         result = normalize_cohort.normalize_ams(ams_pkls, list(reversed(donors)), recipients)
         assert result["pair"].tolist() == ["P1", "P2", "P10"]
-        assert result["ams_giab"].tolist() == [10, 20, last_score]
+        assert result["ams_raw"].tolist() == [10, 20, last_score]
         assert result["ref_ratio"].tolist() == [0.5, 0.75, 1.0]
         assert result["ams_norm"].tolist() == expected_scores
 

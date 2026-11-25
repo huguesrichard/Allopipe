@@ -185,7 +185,7 @@ def test_undefined_ratio_disables_normalization_and_serializes_na(tmp_path, mixe
         donors.append(str(donor_file))
         recipients.append(str(recipient_file))
     expected = pd.DataFrame({
-        "pair": [pair for pair, _, _ in pairs], "ams_giab": [score for _, score, _ in pairs],
+        "pair": [pair for pair, _, _ in pairs], "ams_raw": [score for _, score, _ in pairs],
         "common_ref": [0, 1] if mixed_cohort else [0],
         "total_ref": [0, 2] if mixed_cohort else [0],
         "ref_ratio": ["NA"] * len(pairs), "ams_norm": ["NA"] * len(pairs),

@@ -47,16 +47,16 @@ def hist(ams_exp_path, run_plots):
         # Load the .tsv file
         df_ams = pd.read_csv(os.path.join(directory, tsv_file), sep='\t')
 
-        # Check that the 'ams_giab' column exists in the .tsv file
-        if 'ams_giab' in df_ams.columns:
-            special_values = df_ams['ams_giab'].values  # Extract the values from the 'ams_giab' column
+        # Check that the 'ams_raw' column exists in the .tsv file
+        if 'ams_raw' in df_ams.columns:
+            special_values = df_ams['ams_raw'].values  # Extract the values from the 'ams_raw' column
 
             # Add a vertical line for each special value and position the label
             for ams in special_values:
                 # Draw the vertical line
                 plt.axvline(ams, color='red', linestyle='--')
         else:
-            print("No 'ams_giab' column in .tsv file")
+            print("No 'ams_raw' column in .tsv file")
 
     elif csv_file:
         # Load the .csv file

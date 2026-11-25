@@ -341,7 +341,7 @@ def test_cohort_routes_shared_samples_and_per_pair_hla_and_publishes_results(wor
         assert pd.read_csv(table, sep="\t")["POS"].tolist() == [100, 200]
     ams = pd.read_csv(published / "AMS" / "test" / "AMS_df.tsv", sep="\t")
     assert ams["pair"].tolist() == ["P1", "P2", "P3"]
-    assert ams["ams_giab"].tolist() == ams["ams_norm"].tolist() == [1, 2, 3]
+    assert ams["ams_raw"].tolist() == ams["ams_norm"].tolist() == [1, 2, 3]
     assert (published / "plots" / "distrib.png").is_file()
     aams = pd.read_csv(published / "AAMS" / "test" / "AAMS_df.tsv", sep="\t")
     pd.testing.assert_frame_equal(aams, pd.DataFrame({"pair": ["P1", "P2", "P3"], "aams": [10, 20, 30]}))

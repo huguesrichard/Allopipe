@@ -151,7 +151,7 @@ def test_cli_assembles_and_writes_cohort_tables(pair_runs, tmp_path, with_aams):
     for profile, offset in [("default", 0), ("strict", 100)]:
         ams = pd.read_csv(final_run / "AMS" / profile / "AMS_df.tsv", sep="\t")
         expected_ams = pd.DataFrame({
-            "pair": ["P2", "P10"], "ams_giab": [12 + offset, 30 + offset],
+            "pair": ["P2", "P10"], "ams_raw": [12 + offset, 30 + offset],
             "common_ref": [1, 1], "total_ref": [2, 2], "ref_ratio": [0.5, 0.5],
             "ams_norm": [12 + offset, 30 + offset],
         })

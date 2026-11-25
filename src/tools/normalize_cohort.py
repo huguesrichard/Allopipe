@@ -80,7 +80,7 @@ def normalize_ams(ams_pkls, donor_tables, recipient_tables):
         ams_df["ref_ratio"] = "NA"
 
     ams_df.insert(ams_df.columns.get_loc("ref_ratio") + 1, "ams_norm", ams_df.pop("ams_norm"))
-    return ams_df.rename({"ams": "ams_giab"}, axis=1)
+    return ams_df.rename({"ams": "ams_raw"}, axis=1)
 
 
 def write_normalized_ams_tables(ams_pkls, donor_tables, recipient_tables):
