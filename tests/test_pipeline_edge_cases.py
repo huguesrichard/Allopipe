@@ -1,10 +1,11 @@
 """Boundary cases of active Nextflow-era parsing, cleavage and normalization."""
 import gzip
+from types import SimpleNamespace
 
 import pandas as pd
 import pytest
 
-from tools import cleavage, normalize_cohort, parsing_functions
+from tools import ams_helpers, cleavage, normalize_cohort, parsing_functions
 
 
 @pytest.fixture
@@ -65,6 +66,56 @@ def test_chunked_parsing_matches_full_read_and_header_indices(
         "frameshift": 10 if frameshift_mode else None,
     }
     assert vars(indices) == vars(full_indices) == expected_indices
+
+
+@pytest.mark.parametrize("compressed", [False, True], ids=["vcf", "vcf-gz"])
+@pytest.mark.parametrize("chunk_size", [1, 2])
+def test_chunked_filtering_keeps_depth_across_locus_boundaries(
+    tmp_path, monkeypatch, compressed, chunk_size,
+):
+    header = (
+        "##fileformat=VCFv4.2\n"
+        '##INFO=<ID=CSQ,Number=.,Type=String,Description="Format: '
+        'Allele|Consequence|Gene|Feature|cDNA_position|CDS_position|'
+        'Protein_position|Amino_acids|Codons|gnomADe_AF">\n'
+        "#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\tSAMPLE\n"
+    )
+
+    def record(chrom, pos, alt, gq, depth):
+        return (
+            f"{chrom}\t{pos}\t.\tA\t{alt}\t.\tPASS\t"
+            f"CSQ={alt}|missense_variant|ENSG1|ENST1|123|45|42|K/N|aAa/aTa|0.1\t"
+            f"GT:GQ:AD:DP\t1/1:{gq}:0,{depth}:{depth}\n"
+        )
+
+    # Each call at 1:100 has insufficient depth alone. Both must contribute
+    # to the same locus despite the chunk boundary, counting the duplicate once.
+    first = record(1, 100, "C", 99, 12)
+    vcf = header + first + first + record(1, 100, "T", 99, 13)
+    vcf += record(1, 200, "C", 10, 30)  # Filtered by GQ even with enough depth.
+    vcf += record(2, 100, "G", 99, 21)
+    path = tmp_path / ("sample.vcf.gz" if compressed else "sample.vcf")
+    path.write_bytes(gzip.compress(vcf.encode()) if compressed else vcf.encode())
+    args = SimpleNamespace(
+        frameshift=False, min_ad=5, min_gq=20, base_length=3,
+        min_dp=20, max_dp=100, homozygosity_thr=0.2,
+    )
+
+    monkeypatch.setattr(ams_helpers, "VCF_CHUNK_SIZE", 100)
+    full, full_indices = ams_helpers._read_and_filter_vcf(str(path), args)
+    monkeypatch.setattr(ams_helpers, "VCF_CHUNK_SIZE", chunk_size)
+    chunked, indices = ams_helpers._read_and_filter_vcf(str(path), args)
+
+    keys = ["CHROM", "POS", "ALT"]
+    full = full.sort_values(keys).reset_index(drop=True)
+    chunked = chunked.sort_values(keys).reset_index(drop=True)
+    pd.testing.assert_frame_equal(chunked, full)
+    assert vars(indices) == vars(full_indices)
+    assert chunked[keys + ["GT", "DP"]].values.tolist() == [
+        ["1", 100, "C", "1/1", 25],
+        ["1", 100, "T", "1/1", 25],
+        ["2", 100, "G", "1/1", 21],
+    ]
 
 
 @pytest.mark.parametrize("compressed", [False, True], ids=["vcf", "vcf-gz"])

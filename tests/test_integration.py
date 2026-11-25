@@ -10,17 +10,16 @@ import numpy as np
 import pandas as pd
 import pytest
 
+import aams_pipeline
+import ams_pipeline
 from tools import (
     ams_helpers, aams_helpers, parsing_functions,
     cleavage, table_operations
 )
-import ams_pipeline
 
 
-@pytest.mark.parametrize("mode", ["pair", "cohort"])
-def test_ams_entrypoint_plots_distribution_only_in_pair_mode(
-    tmp_path, monkeypatch, nextflow_environment, mode,
-):
+@pytest.fixture
+def run_ams(tmp_path, monkeypatch, nextflow_environment):
     header = (
         "##fileformat=VCFv4.2\n"
         '##INFO=<ID=CSQ,Number=.,Type=String,Description="Format: '
@@ -36,15 +35,87 @@ def test_ams_entrypoint_plots_distribution_only_in_pair_mode(
             f"GT:GQ:AD:DP\t{genotype}\n", encoding="utf-8",
         )
     output = tmp_path / "output"
-    monkeypatch.setattr(sys, "argv", [
-        "ams_pipeline.py", str(donor), str(recipient), "dr", "no-imputation",
-        "--mode", mode, "--pair", "P001", "-n", "test", "-o", str(output),
-    ])
-    assert ams_pipeline.main() == 0
-    run = output / "runs" / "test"
+
+    def run(mode):
+        monkeypatch.setattr(sys, "argv", [
+            "ams_pipeline.py", str(donor), str(recipient), "dr", "no-imputation",
+            "--mode", mode, "--pair", "P001", "-n", "test", "-o", str(output),
+        ])
+        assert ams_pipeline.main() == 0
+        return output
+
+    return run
+
+
+@pytest.mark.parametrize("mode", ["pair", "cohort"])
+def test_ams_entrypoint_plots_distribution_only_in_pair_mode(run_ams, mode):
+    run = run_ams(mode) / "runs" / "test"
     assert list((run / "AMS").rglob("*.pkl"))
     assert (run / "plots" / "distrib.png").exists() == (mode == "pair")
     assert (run / "plots" / "test_P001_pie_chart.png").is_file()
+
+
+def test_aams_entrypoint_scores_only_passing_predictions(run_ams, tmp_path, monkeypatch):
+    output = run_ams("cohort")
+    run = output / "runs" / "test"
+    refs = tmp_path / "ensembl"
+    refs.mkdir()
+    reference_protein = "A" * 41 + "K" + "A" * 8
+    for filename, content in {
+        "ref.cdna.all.fa.gz": ">ENST1.1\nACGT\n",
+        "ref.pep.all.fa.gz": (
+            ">ENSP1.1 protein_coding GRCh38:1:100:200:1 "
+            "gene:ENSG1.1 transcript:ENST1.1 gene_biotype:protein_coding\n"
+            f"{reference_protein}\n"
+        ),
+        "ref.refseq.tsv.gz": "transcript_stable_id\nENST1\n",
+    }.items():
+        (refs / filename).write_bytes(gzip.compress(content.encode()))
+
+    # Stub the predictor at the process boundary. The real wrapper, FASTA
+    # generation, table filtering, join and score export all run.
+    binary = tmp_path / "netMHCpan"
+    binary.touch(mode=0o755)
+    monkeypatch.setenv("PATH", str(tmp_path))
+
+    def predict(command, *, stdout, stderr):
+        assert command[0] == "netMHCpan"
+        assert command[command.index("-a") + 1] == "HLA-A02:01"
+        assert command[command.index("-l") + 1] == "9"
+        fasta = Path(command[command.index("-f") + 1])
+        assert fasta.read_text().splitlines() == [
+            line
+            for i in range(9)
+            for line in (f">ENSG1:{i + 1}", "A" * (8 - i) + "N" + "A" * i)
+        ]
+        predictions = Path(command[command.index("-xlsfile") + 1])
+        predictions.write_text(
+            "\t\t\tHLA-A02:01\t\t\t\t\t\n"
+            "Pos\tPeptide\tID\tcore\ticore\tEL_score\tEL_rank\tAve\tNB\n"
+            "1\tAAAAAAAAN\tENSG1\tAAAAAAAAN\tAAAAAAAAN\t0.8\t0.5\t0.8\t1\n"
+            "2\tAAAAAAANA\tENSG1\tAAAAAAANA\tAAAAAAANA\t0.9\t3.0\t0.9\t1\n",
+            encoding="utf-8",
+        )
+        return SimpleNamespace(returncode=0)
+
+    monkeypatch.setattr(aams_helpers.subprocess, "run", predict)
+    monkeypatch.setattr(sys, "argv", [
+        "aams_pipeline.py", "-n", "test", "-p", "P001",
+        "-d", str(refs), "-a", "HLA-A*02:01", "-o", str(output),
+    ])
+    assert aams_pipeline.main() == 0
+
+    summary, = (run / "AAMS").rglob("*.pkl")
+    expected = pd.DataFrame({"pair": ["P001"], "AAMS": [1]})
+    pd.testing.assert_frame_equal(pd.read_pickle(summary), expected)
+    pd.testing.assert_frame_equal(pd.read_csv(summary.with_suffix(".csv")), expected)
+    filtered = pd.read_csv(run / "netMHCpan_out" / "P001_test_netmhc_ELR_2.csv")
+    assert filtered[["Peptide", "EL_Rank"]].values.tolist() == [["AAAAAAAAN", 0.5]]
+    detail = run / "aams_run_tables" / "P001_test_aams_EL_2.tsv"
+    columns = ["CHROM", "POS", "mismatch", "hla_peptides", "HLA", "EL_Rank"]
+    assert pd.read_csv(detail, sep="\t")[columns].values.tolist() == [
+        [1, 100, 1, "AAAAAAAAN", "HLA-A02:01", 0.5],
+    ]
 
 
 class TestAmsIntegrationPipeline:
@@ -230,17 +301,17 @@ class TestAamsIntegrationPipeline:
             "POS": [100, 200],
             "peptide_REF": ["MVKKA", "LCCA"],
             "peptide": ["MVKKA", "LCCA"],
-            "hla_peptides": ["MVKKA", "LCCA"],
+            "hla_peptides": [["MVKKA"], ["LCCA"]],
         })
         
         fasta_path = str(Path(aams_run_tables) / "peptides.fasta")
         
         aams_helpers.write_pep_fasta(fasta_path, transcripts_pair)
         
-        assert Path(fasta_path).exists()
-        content = Path(fasta_path).read_text()
-        assert "ENSP0001" in content
-        assert "MVKKA" in content
+        assert Path(fasta_path).read_text().splitlines() == [
+            ">ENSG0001:ENST0001:ENSP0001:1:100:REF-MVKKA:DIFF-MVKKA", "MVKKA",
+            ">ENSG0002:ENST0002:ENSP0002:1:200:REF-LCCA:DIFF-LCCA", "LCCA",
+        ]
 
 
 class TestAmsStageIntegration:
@@ -312,24 +383,24 @@ class TestAamsNetMhcWorkflow:
         # Create peptide table
         peptides = pd.DataFrame({
             "Peptide_id": ["ENSP0001", "ENSP0002"],
-            "Sequence_aa": ["MVKKA", "LCCA"],
+            "Sequence_aa": ["ACDEFGHIKL", "LMNPQRSTV"],
             "Gene_id": ["ENSG0001", "ENSG0002"],
             "Transcript_id": ["ENST0001", "ENST0002"],
             "CHROM": ["1", "1"],
             "POS": [100, 200],
-            "peptide_REF": ["MVKKA", "LCCA"],
-            "peptide": ["MVKKA", "LCCA"],
-            "hla_peptides": ["MVKKA", "LCCA"],
+            "peptide_REF": ["ACDEFGHIKL", "LMNPQRSTV"],
+            "peptide": ["ACDEFGHIKL", "LMNPQRSTV"],
+            "hla_peptides": [["ACDEFGHIK", "CDEFGHIKL"], ["LMNPQRSTV"]],
         })
         
-        fasta_file = aams_dir / "netmhc_input.fasta"
-        aams_helpers.write_pep_fasta(str(fasta_file), peptides)
-        
-        # Verify FASTA format
-        assert fasta_file.exists()
-        lines = fasta_file.read_text().strip().split('\n')
-        assert lines[0].startswith('>')
-        assert all(line.isalpha() or line.startswith('>') for line in lines)
+        kmers = aams_dir / "kmers.fa"
+        aams_helpers.write_pep_fasta(str(kmers), peptides)
+        fasta_file = Path(aams_helpers.write_netmhc_fasta(kmers, "netmhc_input.fasta"))
+        assert fasta_file.read_text().splitlines() == [
+            ">ENSG0001:1", "ACDEFGHIK",
+            ">ENSG0001:2", "CDEFGHIKL",
+            ">ENSG0002:1", "LMNPQRSTV",
+        ]
 
 
 class TestPipelineErrorHandling:
