@@ -29,8 +29,11 @@ def sample_table(path):
 
 
 def run_count(argv):
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
+    from tools.ams_helpers import write_log
+
     parser = argparse.ArgumentParser()
-    parser.add_argument("-n", required=True)
+    parser.add_argument("-n", dest="run_name", required=True)
     parser.add_argument("--pair", nargs="?", default="", const="")
     parser.add_argument("-o", required=True)
     parser.add_argument("--frameshift", action="store_true")
@@ -39,10 +42,11 @@ def run_count(argv):
     for name in ["donor", "recipient", "orientation", "imputation"]:
         parser.add_argument(name)
     args = parser.parse_args(argv)
-    run = Path(args.o) / "runs" / args.n
+    run = Path(args.o) / "runs" / args.run_name
     tables, logs, scores = run / "run_tables", run / "logs", run / "AMS" / "test"
     for folder in [tables, logs, scores]:
         folder.mkdir(parents=True, exist_ok=True)
+    write_log(logs, args)
     donor, donor_df = sample_table(args.donor)
     recipient, recipient_df = sample_table(args.recipient)
     prefix = args.pair + "_" if args.pair else ""
@@ -66,7 +70,6 @@ def run_count(argv):
     plots.mkdir()
     (plots / f"{prefix}pie_chart.png").write_bytes(b"pair plot placeholder")
     if args.mode == "pair":
-        sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
         from tools.plot_hist import hist
         hist(scores, plots)
 

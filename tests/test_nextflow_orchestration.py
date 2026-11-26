@@ -10,6 +10,7 @@ import sys
 
 import pandas as pd
 import pytest
+from tools.version import __version__
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -318,12 +319,21 @@ def test_cohort_routes_shared_samples_and_per_pair_hla_and_publishes_results(wor
     run, published, folder = workflow
     result = run(skip_vep=skip_vep)
     assert result.returncode == 0, result.stdout + result.stderr
+    version_message = f"AlloPipe v{__version__}"
+    console = result.stdout.splitlines()
+    version_index = console.index(version_message)
+    assert console.count(version_message) == 1
+    assert console[version_index - 1].startswith("Launching ")
+    assert console[version_index + 1].startswith("INFO: Update check unavailable.")
+    assert "https://github.com/huguesrichard/Allopipe/releases/latest" not in result.stdout
     expected_pairs = [
         ("P1", "A", "B", "HLA-A02:01,HLA-B07:02"),
         ("P2", "A", "C", "HLA-A03:01,HLA-C07:02"),
         ("P3", "C", "A", "HLA-B*08:01"),
     ]
     for pair, donor, recipient, hla in expected_pairs:
+        run_log = (published / "logs" / f"{pair}_run.log").read_text().splitlines()
+        assert run_log[0] == f"AlloPipe_version: v{__version__} (latest: unavailable)"
         count = json.loads((published / "logs" / f"{pair}_count.json").read_text())
         affinity = json.loads((published / "logs" / f"{pair}_affinity.json").read_text())
         assert count["pair"] == affinity["pair"] == pair

@@ -6,6 +6,7 @@ from types import SimpleNamespace
 from pathlib import Path
 import pandas as pd
 import numpy as np
+import pytest
 
 from tools import ams_helpers
 
@@ -50,7 +51,8 @@ class TestCreateRunDirectory:
 class TestWriteLog:
     """Tests for write_log()"""
     
-    def test_log_file_created_with_fields(self, tmp_path, nextflow_environment):
+    @pytest.mark.parametrize("latest_version", [None, "v2.5.5", "v2.6.0"])
+    def test_log_file_created_with_fields(self, tmp_path, nextflow_environment, monkeypatch, latest_version):
         """Test that log file is created with proper fields"""
         output_dir = tmp_path / "output"
         run_name = "test_run"
@@ -72,6 +74,10 @@ class TestWriteLog:
             run_name=run_name,
         )
         
+        if latest_version is None:
+            monkeypatch.delenv("ALLOPIPE_LATEST_VERSION", raising=False)
+        else:
+            monkeypatch.setenv("ALLOPIPE_LATEST_VERSION", latest_version)
         ams_helpers.write_log(run_logs, args)
         
         # Check log file exists
@@ -86,7 +92,7 @@ class TestWriteLog:
         published_dir, command = nextflow_environment
         assert f"Output_dir: {published_dir}\n" in content
         assert f"Nextflow_command: {command}\n" in content
-        assert "AlloPipe_version: v-test\n" in content
+        assert f"AlloPipe_version: v-test (latest: {latest_version or 'unavailable'})\n" in content
         assert "Frameshift: False\n" in content
 
 

@@ -14,6 +14,7 @@ process ALLO_COUNT {
 	val   allo_count_opts
 	val   output_dir
 	val   nextflow_command_base64
+	val   latest_version
 
 	output:
 	tuple val(pair_id),	val(run_name), path("runs/${run_name}"), emit: results_dir
@@ -24,6 +25,7 @@ process ALLO_COUNT {
 	allopipe_src_dir=${projectDir}/src
 	export ALLOPIPE_PUBLISHED_OUTPUT_DIR=${output_dir}
 	export ALLOPIPE_NEXTFLOW_COMMAND_BASE64=${nextflow_command_base64}
+	export ALLOPIPE_LATEST_VERSION='${latest_version}'
 	
 	python \${allopipe_src_dir}/ams_pipeline.py \
 		-n ${run_name} \

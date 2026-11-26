@@ -56,9 +56,10 @@ def write_log(run_logs, args):
     nextflow_command = base64.b64decode(
         os.environ["ALLOPIPE_NEXTFLOW_COMMAND_BASE64"]
     ).decode("utf-8")
+    latest_version = os.environ.get("ALLOPIPE_LATEST_VERSION") or "unavailable"
 
     with open(os.path.join(run_logs, log_file), "w") as f:
-        f.write(f"AlloPipe_version: {get_pipeline_version()}\n")
+        f.write(f"AlloPipe_version: {get_pipeline_version()} (latest: {latest_version})\n")
         f.write(f"Run_name: {args.run_name}\n")
         f.write(f"Donor: {args.donor}\n")
         f.write(f"Recipient: {args.recipient}\n")

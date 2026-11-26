@@ -8,6 +8,42 @@ include { ALLO_AFFINITY } from './modules/allo-affinity'
 include { NORMALIZE_COHORT } from './modules/normalize-cohort'
 
 
+def latestAlloPipeRelease() {
+	if (System.getenv('NXF_OFFLINE')?.toBoolean()) {
+		return 'unavailable'
+	}
+
+	try {
+		def url = new URI('https://api.github.com/repos/huguesrichard/Allopipe/releases/latest').toURL()
+		def connection = url.openConnection()
+		connection.connectTimeout = 2000
+		connection.readTimeout = 2000
+		connection.setRequestProperty('Accept', 'application/vnd.github+json')
+		connection.setRequestProperty('User-Agent', 'AlloPipe')
+		def release = connection.inputStream.withReader('UTF-8') { reader ->
+			new groovy.json.JsonSlurper().parse(reader)
+		}
+		if (release instanceof Map && release.tag_name instanceof String &&
+			release.tag_name ==~ /v\d+\.\d+\.\d+/) {
+			return release.tag_name
+		}
+	} catch (IOException | groovy.json.JsonException e) {
+		log.debug "AlloPipe release check failed: ${e.message}"
+	}
+	return 'unavailable'
+}
+
+def isNewerAlloPipeRelease(String latest, String current) {
+	def latestParts = latest.substring(1).tokenize('.').collect { it.toBigInteger() }
+	def currentParts = current.substring(1).tokenize('.').collect { it.toBigInteger() }
+	for (int i = 0; i < currentParts.size(); i++) {
+		if (latestParts[i] != currentParts[i]) {
+			return latestParts[i] > currentParts[i]
+		}
+	}
+	return false
+}
+
 def requireParams(names) {
 	names.each { name ->
 		if (!params[name]) {
@@ -127,6 +163,18 @@ def prepareOutputRun(runName, outputDir, forceOverwrite, resumeRun) {
 
 workflow AlloPipe {
 	main:
+	def versionSource = file("${projectDir}/src/tools/version.py").text
+	def versionMatch = versionSource =~ /(?m)^__version__\s*=\s*["'](\d+\.\d+\.\d+)["']/
+	def currentVersion = "v${versionMatch[0][1]}".toString()
+	log.info "AlloPipe ${currentVersion}"
+	def latestVersion = latestAlloPipeRelease()
+	if (latestVersion == 'unavailable') {
+		log.info 'INFO: Update check unavailable. Use the latest stable release for new features and bug fixes.'
+	} else if (isNewerAlloPipeRelease(latestVersion, currentVersion)) {
+		log.warn "AlloPipe ${latestVersion} is available. Update for new features and bug fixes.\n" +
+			'https://github.com/huguesrichard/Allopipe/releases/latest'
+	}
+
 	if (!(params.mode in ['pair', 'cohort'])) {
 		error "ERROR: --mode must be either 'pair' or 'cohort'"
 	}
@@ -272,6 +320,7 @@ workflow AlloPipe {
 		validatedCountOptions,
 		publishedOutputDir,
 		nextflowCommandBase64,
+		latestVersion,
 	)
 
 	affinity_inputs_ch = pair_data_ch.join(ALLO_COUNT.out.results_dir, by: 0)
