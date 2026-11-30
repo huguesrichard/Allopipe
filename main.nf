@@ -78,7 +78,7 @@ def checkPreRun(inputVcfs) {
 def buildPairRows() {
 	if (params.mode == 'pair') {
 		requireParams(['donor', 'recipient', 'hla_typing'])
-		return [[pair_id: '', donor: 'donor', recipient: 'recipient', hla_typing: params.hla_typing]]
+		return [[pairId: '', donor: 'donor', recipient: 'recipient', hlaTyping: params.hla_typing]]
 	}
 
 	requireParams(['multi_vcf', 'pairs'])
@@ -113,10 +113,10 @@ def buildPairRows() {
 			error "ERROR: --pairs row ${index + 2} has an empty hla value"
 		}
 		[
-			pair_id: "P${String.format('%0' + width + 'd', index + 1)}",
+			pairId: "P${String.format('%0' + width + 'd', index + 1)}",
 			donor: cols[donorIdx],
 			recipient: cols[recipientIdx],
-			hla_typing: hlaTyping,
+			hlaTyping: hlaTyping,
 		]
 	}
 }
@@ -220,7 +220,7 @@ workflow AlloPipe {
 		run_name: params.run_name, orientation: params.orientation, imputation: params.imputation,
 		mode: params.mode, frameshift: params.frameshift, ensembl_path: ensemblPath,
 		count_opts: params.allo_count_opts ?: '', affinity_opts: params.allo_affinity_opts ?: '',
-		pairs: pairRows.collect { [pair_id: it.pair_id, hla_typing: it.hla_typing] },
+		pairs: pairRows.collect { [pair_id: it.pairId, hla_typing: it.hlaTyping] },
 	]).bytes.encodeBase64().toString()
 	CHECK_ARGUMENTS_AND_TOOLS(validationRequest)
 	def validatedArguments = CHECK_ARGUMENTS_AND_TOOLS.out.options.map { optionsFile ->
@@ -240,20 +240,20 @@ workflow AlloPipe {
 		argumentsReady,
 	)
 	def referencesReady = PREPARE_ENSEMBL.out.ready
-	pairs_ch = Channel.from(pairRows).map { row -> tuple(row.pair_id, row.donor, row.recipient, row.hla_typing) }
+	pairs_ch = Channel.from(pairRows).map { row -> tuple(row.pairId, row.donor, row.recipient, row.hlaTyping) }
 
 	if (params.mode == 'pair') {
 		raw_samples_ch = Channel.of(
 			tuple('donor', file(params.donor)),
 			tuple('recipient', file(params.recipient)),
-		).combine(referencesReady).map { sample_id, sample_file, ready -> tuple(sample_id, sample_file) }
+		).combine(referencesReady).map { sampleId, sampleFile, ready -> tuple(sampleId, sampleFile) }
 		if (params.bed_filter) {
 			FILTER_BED(raw_samples_ch, bedFile, params.run_name, publishedOutputDir)
 			raw_samples_ch = FILTER_BED.out.filtered_vcf
 		}
 		if (!params.skip_vep_annotation) {
 			VEP_ANNOTATION(
-				raw_samples_ch.map { sample_id, sample_file -> tuple(sample_id, sample_file, frameshiftPlugin, vepAssembly) },
+				raw_samples_ch.map { sampleId, sampleFile -> tuple(sampleId, sampleFile, frameshiftPlugin, vepAssembly) },
 				params.run_name,
 				publishedOutputDir,
 			)
@@ -263,11 +263,11 @@ workflow AlloPipe {
 		}
 	} else {
 		cohort_input_ch = Channel.of(tuple(file(params.multi_vcf).simpleName, file(params.multi_vcf)))
-			.combine(referencesReady).map { cohort_id, cohort_vcf, ready -> tuple(cohort_id, cohort_vcf) }
+			.combine(referencesReady).map { cohortId, cohortVcf, ready -> tuple(cohortId, cohortVcf) }
 		if (params.bed_filter) {
 			FILTER_BED(cohort_input_ch, bedFile, params.run_name, publishedOutputDir)
 			cohort_input_ch = FILTER_BED.out.filtered_vcf
-			cohort_bed_vcfs = FILTER_BED.out.filtered_vcf.map { cohort_id, vcf -> vcf }.mix(FILTER_BED.out.index).collect()
+			cohort_bed_vcfs = FILTER_BED.out.filtered_vcf.map { cohortId, vcf -> vcf }.mix(FILTER_BED.out.index).collect()
 		} else {
 			cohort_bed_vcfs = Channel.value([])
 		}
@@ -280,36 +280,36 @@ workflow AlloPipe {
 
 		if (!params.skip_vep_annotation) {
 			VEP_ANNOTATION(
-				cohort_input_ch.map { cohort_id, cohort_vcf -> tuple(cohort_id, cohort_vcf, frameshiftPlugin, vepAssembly) },
+				cohort_input_ch.map { cohortId, cohortVcf -> tuple(cohortId, cohortVcf, frameshiftPlugin, vepAssembly) },
 				params.run_name,
 				publishedOutputDir,
 			)
-			def annotated_multi_vcf_ch = VEP_ANNOTATION.out.annotated_vcf.map { cohort_id, annotated_vcf -> annotated_vcf }
+			def annotated_multi_vcf_ch = VEP_ANNOTATION.out.annotated_vcf.map { cohortId, annotatedVcf -> annotatedVcf }
 			cohort_vep_vcfs = annotated_multi_vcf_ch.mix(VEP_ANNOTATION.out.report).collect()
 			EXTRACT_SAMPLE(
-				cohort_samples_ch.combine(annotated_multi_vcf_ch).map { sample_id, annotated_multi_vcf ->
-					tuple(sample_id, annotated_multi_vcf)
+				cohort_samples_ch.combine(annotated_multi_vcf_ch).map { sampleId, annotatedMultiVcf ->
+					tuple(sampleId, annotatedMultiVcf)
 				},
 				params.run_name,
 				publishedOutputDir,
 			)
 		} else {
 			cohort_vep_vcfs = Channel.value([])
-			EXTRACT_SAMPLE(cohort_samples_ch.combine(cohort_input_ch.map { cohort_id, cohort_vcf -> cohort_vcf }), params.run_name, publishedOutputDir)
+			EXTRACT_SAMPLE(cohort_samples_ch.combine(cohort_input_ch.map { cohortId, cohortVcf -> cohortVcf }), params.run_name, publishedOutputDir)
 		}
-		raw_samples_ch = EXTRACT_SAMPLE.out.sample_vcf.map { sample_id, sample_vcf, sample_tbi -> tuple(sample_id, sample_vcf) }
+		raw_samples_ch = EXTRACT_SAMPLE.out.sample_vcf.map { sampleId, sampleVcf, sampleTbi -> tuple(sampleId, sampleVcf) }
 		samples_ch = raw_samples_ch
 	}
 
 	donor_join_ch = pairs_ch
-		.map { pair_id, donor, recipient, hla_typing -> tuple(donor, pair_id, donor, recipient, hla_typing) }
+		.map { pairId, donor, recipient, hlaTyping -> tuple(donor, pairId, donor, recipient, hlaTyping) }
 		.combine(samples_ch, by: 0)
 	recipient_join_ch = donor_join_ch
-		.map { donor_key, pair_id, donor, recipient, hla_typing, donor_vcf -> tuple(recipient, pair_id, donor, recipient, hla_typing, donor_vcf) }
+		.map { donorKey, pairId, donor, recipient, hlaTyping, donorVcf -> tuple(recipient, pairId, donor, recipient, hlaTyping, donorVcf) }
 		.combine(samples_ch, by: 0)
 	pair_data_ch = recipient_join_ch
-		.map { recipient_key, pair_id, donor, recipient, hla_typing, donor_vcf, recipient_vcf -> tuple(pair_id, donor_vcf, recipient_vcf, hla_typing) }
-	pair_inputs_ch = pair_data_ch.map { pair_id, donor_vcf, recipient_vcf, hla_typing -> tuple(pair_id, donor_vcf, recipient_vcf) }
+		.map { recipientKey, pairId, donor, recipient, hlaTyping, donorVcf, recipientVcf -> tuple(pairId, donorVcf, recipientVcf, hlaTyping) }
+	pair_inputs_ch = pair_data_ch.map { pairId, donorVcf, recipientVcf, hlaTyping -> tuple(pairId, donorVcf, recipientVcf) }
 
 	ALLO_COUNT(
 		pair_inputs_ch,
@@ -334,8 +334,8 @@ workflow AlloPipe {
 
 	if (params.mode == 'cohort') {
 		NORMALIZE_COHORT(
-			ALLO_AFFINITY.out.results_dir.map { pair_id, run_name, run_dir -> run_dir }.collect(),
-			EXTRACT_SAMPLE.out.sample_vcf.flatMap { sample_id, sample_vcf, sample_tbi -> [sample_vcf, sample_tbi] }.collect(),
+			ALLO_AFFINITY.out.results_dir.map { pairId, runName, runDir -> runDir }.collect(),
+			EXTRACT_SAMPLE.out.sample_vcf.flatMap { sampleId, sampleVcf, sampleTbi -> [sampleVcf, sampleTbi] }.collect(),
 			cohort_vep_vcfs,
 			cohort_bed_vcfs,
 			params.run_name,

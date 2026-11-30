@@ -1,32 +1,32 @@
 process ALLO_AFFINITY {
 	label 'allopipe'
-	tag { params.mode == 'cohort' ? pair_id.replaceFirst(/^P/, 'PAIR ') : "PAIR: ${donor_input.simpleName} | ${recipient_input.simpleName}" }
-	publishDir "${output_dir}", mode: 'copy', overwrite: true, saveAs: { filename ->
+	tag { params.mode == 'cohort' ? pairId.replaceFirst(/^P/, 'PAIR ') : "PAIR: ${donorInput.simpleName} | ${recipientInput.simpleName}" }
+	publishDir "${outputDir}", mode: 'copy', overwrite: true, saveAs: { filename ->
 		filename.startsWith('publish/') ? filename.substring('publish/'.length()) : null
 	}
 
 	input:
-	tuple val(pair_id), path(donor_input), path(recipient_input), val(hla_typing), val(run_name), path(allo_count_results)
-	val   ensembl_path
-	val   allo_affinity_opts
-	val   output_dir
+	tuple val(pairId), path(donorInput), path(recipientInput), val(hlaTyping), val(runName), path(alloCountResults)
+	val   ensemblPath
+	val   alloAffinityOpts
+	val   outputDir
 
 	output:
-	tuple val(pair_id), val(run_name), path("runs/${run_name}"), emit: results_dir
+	tuple val(pairId), val(runName), path("runs/${runName}"), emit: results_dir
 	path "publish/**"
 	
 	script:
 	"""
-	mkdir -p runs/${run_name}
-	cp -a ${allo_count_results}/. runs/${run_name}/
+	mkdir -p runs/${runName}
+	cp -a ${alloCountResults}/. runs/${runName}/
 
 	allopipe_src_dir=${projectDir}/src
 	python \${allopipe_src_dir}/aams_pipeline.py \
-		-n ${run_name} \
-		-p ${pair_id} \
-		-d "${ensembl_path}" \
-		-a ${hla_typing} \
-		${allo_affinity_opts} \
+		-n ${runName} \
+		-p ${pairId} \
+		-d "${ensemblPath}" \
+		-a ${hlaTyping} \
+		${alloAffinityOpts} \
 		-o ./
 
 	# Hard-link mirror for file-by-file publishing without replacing the existing run tree

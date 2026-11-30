@@ -75,8 +75,8 @@ def extract(tmp_path, bcftools, extraction_script):
         # Nextflow stages the input under its basename in the task directory.
         staged_input = worker / source.name
         shutil.copyfile(source, staged_input)
-        script = extraction_script.replace("${sample_id}", sample)
-        script = script.replace("${multi_vcf}", staged_input.name)
+        script = extraction_script.replace("${sampleId}", sample)
+        script = script.replace("${multiVcf}", staged_input.name)
         assert "${" not in script, "Unexpected module placeholders require explicit test support"
         env = dict(os.environ, PATH=str(Path(bcftools).parent) + os.pathsep + os.environ.get("PATH", ""))
         # Nextflow task scripts run with errexit, nounset and pipefail.
