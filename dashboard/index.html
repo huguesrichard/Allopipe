@@ -1,0 +1,727 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>AlloPipe · Results</title>
+    <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <svg class="icon-definitions" aria-hidden="true" width="0" height="0">
+      <symbol id="downloadIcon" viewBox="0 0 24 24">
+        <path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4" />
+      </symbol>
+    </svg>
+    <div id="dashboardHeader" class="dashboard-header">
+      <header>
+        <div class="brand">
+          <button
+            id="sidebarToggle"
+            type="button"
+            class="sidebar-toggle"
+            aria-controls="sidebar"
+            aria-expanded="true"
+            aria-label="Hide sidebar"
+            title="Hide sidebar"
+          >
+            ☰
+          </button>
+          <div class="brand-text"><strong>AlloPipe</strong><small>RESULTS EXPLORER</small></div>
+        </div>
+        <div class="run-navigation">
+          <div id="activeRunLabel" class="active-run-label" hidden>
+            <span>Current run:</span> <strong id="activeRunName"></strong>
+          </div>
+          <a id="runSelectionLink" href="#runSelection">Run selection</a>
+        </div>
+        <div class="header-actions">
+          <div class="font-controls" role="group" aria-label="Text size">
+            <span>TEXT SIZE</span
+            ><button id="fontSmaller" type="button" aria-label="Decrease text size">A−</button
+            ><button id="fontReset" type="button" aria-label="Reset text size">A</button
+            ><button id="fontLarger" type="button" aria-label="Increase text size">A+</button
+            ><output id="fontValue" aria-live="polite">100%</output>
+          </div>
+          <div class="export-control">
+            <button id="exportRun" class="export-button" type="button" hidden>
+              <svg class="download-icon" aria-hidden="true"><use href="#downloadIcon" /></svg>
+              <span>Export current run <small>Standalone HTML</small></span>
+            </button>
+            <p id="exportStatus" class="export-status" role="status"></p>
+          </div>
+        </div>
+      </header>
+      <div id="heatmapLoadingBanner" class="heatmap-loading-banner" hidden>
+        <span>
+          <span role="status">Loading heatmaps</span><span id="heatmapLoadingPercent"></span>.
+          The dashboard may respond more slowly.
+        </span>
+        <span id="heatmapLoadingProgress" class="heatmap-loading-progress"></span>
+      </div>
+    </div>
+    <main>
+      <section id="runSelection" class="intro">
+        <div>
+          <h1>AlloPipe results</h1>
+          <p>Cohort scores and tables.</p>
+        </div>
+        <label class="upload"
+          >＋ &nbsp; Add a run folder<input id="files" type="file" webkitdirectory multiple
+        /></label>
+      </section>
+      <div class="layout">
+        <aside id="sidebar">
+          <div class="run-explorer">
+            <div class="aside-title">EXPLORER <span id="runCount">0</span></div>
+            <p class="aside-help">Select a run folder or a folder containing multiple runs.</p>
+            <button id="restoreRun" class="text-btn" hidden>Restore last run folder</button>
+            <div id="restoreStatus" class="restore-status" role="status"></div>
+            <div id="runs" class="runs"><div class="empty-list">No folders added</div></div>
+            <button id="clear" class="text-btn" hidden>Clear session</button>
+          </div>
+          <nav id="sectionNav" class="section-nav" aria-label="Page sections" hidden>
+            <div class="aside-title">SECTIONS</div>
+            <button type="button" data-section="runSummary">Run summary</button
+            ><button type="button" data-section="vepReport">VEP report</button>
+            <details open>
+              <summary>
+                <a href="#alloCountSection" data-section="alloCountSection">Allo-Count</a>
+              </summary>
+              <button type="button" data-section="amsResults">AMS scores</button
+              ><button type="button" data-section="mismatchSection">Mismatch heatmaps</button
+              ><button type="button" data-section="distribFigure">
+                AMS reference distribution
+              </button>
+            </details>
+            <details open>
+              <summary>
+                <a href="#alloAffinitySection" data-section="alloAffinitySection">Allo-Affinity</a>
+              </summary>
+              <button type="button" data-section="affinityCharts">AAMS charts</button
+              ><button type="button" data-section="peptideSection">Peptide summary</button
+              ><button type="button" data-section="peptideHeatmapSection">AAMS heatmap</button>
+            </details>
+            <details open>
+              <summary>
+                <a href="#clinicalSection" data-section="clinicalSection">Clinical metadata</a>
+              </summary>
+              <button type="button" data-section="clinicalControls">
+                Clinical variables and scores
+              </button>
+              <button type="button" data-section="stratifiedSection">
+                Score distributions by group
+              </button>
+              <button type="button" data-section="clinicalCorrelations">
+                Numeric variable correlations
+              </button>
+              <button type="button" data-section="clinicalPreview">Metadata table</button>
+            </details>
+            <div class="back-to-top-wrap">
+              <button id="backToTop" class="back-to-top" type="button">↑ Back to top</button>
+            </div>
+          </nav>
+          <div class="aside-foot"><span>◈</span> Files stay in your browser.</div>
+        </aside>
+        <section class="content">
+          <div id="welcome" class="welcome">
+            <div class="welcome-icon">▤</div>
+            <h2>Select a run folder</h2>
+            <p>Choose a folder containing CSV or TSV tables.</p>
+            <label class="upload secondary"
+              >Choose a folder <input type="file" webkitdirectory multiple class="file-mirror"
+            /></label>
+            <div class="hint">Supports <code>output/runs/</code> folders and individual runs.</div>
+          </div>
+          <div id="workspace" hidden>
+            <section id="runSummary" class="run-summary">
+              <div class="section-head">
+                <div>
+                  <div class="eyebrow">RUN</div>
+                  <h2>Run summary</h2>
+                </div>
+              </div>
+              <p id="runSummaryStatus" class="cohort-note" role="status"></p>
+              <div id="runSummaryStats" class="run-summary-stats"></div>
+              <h3 class="summary-heading">Cohort results</h3>
+              <p id="cohortSummaryStatus" class="cohort-note" role="status"></p>
+              <div id="cohortSummary" class="cohort-summary"></div>
+            </section>
+            <section id="vepReport" class="vep-report">
+              <div class="section-head">
+                <div>
+                  <div class="eyebrow">ANNOTATION</div>
+                  <h2>VEP report</h2>
+                </div>
+              </div>
+              <p id="vepStatus" class="cohort-status" role="status"></p>
+              <div id="vepReportStats"></div>
+            </section>
+            <section id="cohort" class="cohort" hidden>
+              <div class="section-head">
+                <div>
+                  <div class="eyebrow">COHORT MODE</div>
+                  <h3>Cohort scores</h3>
+                </div>
+              </div>
+              <div class="cohort-selects">
+                <label id="amsControl"
+                  >AMS TABLE
+                  <select id="cohortAms"></select></label
+                ><label id="aamsControl"
+                  >AAMS TABLE
+                  <select id="cohortAams"></select
+                ></label>
+              </div>
+              <p id="cohortStatus" class="cohort-status" role="status"></p>
+              <section id="alloCountSection" class="module-section">
+                <div id="amsPairControls" class="aams-pair-controls">
+                  <h2>Allo-Count</h2>
+                  <div id="amsPairFields" class="pair-banner-fields" hidden>
+                    <label>
+                      <span>PAIR</span>
+                      <select
+                        id="amsPairSearch"
+                        aria-label="Select an AMS pair"
+                        aria-describedby="amsPairHint"
+                      >
+                        <option value="">Select a pair</option>
+                      </select>
+                    </label>
+                    <div class="pair-counter">
+                      <span id="amsPairCount" class="pair-count-text" aria-live="polite"></span>
+                      <button
+                        id="amsPairsAll"
+                        type="button"
+                        class="pair-clear"
+                        aria-label="Clear AMS pair selection"
+                        title="Clear selection"
+                        hidden
+                      >
+                        ×
+                      </button>
+                    </div>
+                  </div>
+                </div>
+                <p id="amsPairHint" class="pair-selection-hint" hidden>
+                  Pairs can also be selected in charts and tables.
+                </p>
+                <section id="amsResults" class="ams-results">
+                  <div class="ams-results-heading">
+                    <h3>Scores and normalization</h3>
+                    <p>Charts and table share pair selections and table column filters.</p>
+                  </div>
+                  <div id="countCharts" class="cohort-charts"></div>
+                  <div id="amsScoreTable" class="score-table"></div>
+                  <div id="amsNormalizationChart"></div>
+                </section>
+                <section id="mismatchSection" class="mismatch-section">
+                  <h3>Mismatch heatmaps</h3>
+                  <p class="cohort-note">
+                    Pairs are columns; colors show AMS mismatch counts. Only observed genomic
+                    windows and genes with a positive count are shown.
+                  </p>
+                  <p id="heatStatus" class="cohort-note" role="status"></p>
+                  <p id="genomeExplanation" class="cohort-note"></p>
+                  <div class="heat-view-mode">
+                    <label for="genomeCompact"
+                      ><input id="genomeCompact" type="checkbox" checked /> Fit to window</label
+                    >
+                    <div
+                      class="genome-height-controls"
+                      role="group"
+                      aria-label="Compact heatmap height"
+                    >
+                      <span>Height</span
+                      ><button
+                        id="genomeHeightDecrease"
+                        type="button"
+                        aria-label="Decrease heatmap height"
+                      >
+                        −</button
+                      ><output id="genomeHeightValue">50%</output
+                      ><button
+                        id="genomeHeightIncrease"
+                        type="button"
+                        aria-label="Increase heatmap height"
+                      >
+                        +
+                      </button>
+                    </div>
+                    <div class="genome-height-controls" role="group" aria-label="Heatmap width">
+                      <span>Width</span>
+                      <button
+                        id="genomeWidthDecrease"
+                        type="button"
+                        aria-label="Decrease heatmap width"
+                      >
+                        −
+                      </button>
+                      <output id="genomeWidthValue">100%</output>
+                      <button
+                        id="genomeWidthIncrease"
+                        type="button"
+                        aria-label="Increase heatmap width"
+                      >
+                        +
+                      </button>
+                      <small
+                        class="heat-size-reference"
+                        title="Height uses the window height. Width uses the available plot area."
+                        >% in this window</small
+                      >
+                    </div>
+                  </div>
+                  <div class="heat-window-size">
+                    <label for="heatWindowSize">GENOMIC WINDOW SIZE</label
+                    ><input
+                      id="heatWindowSize"
+                      type="range"
+                      min="50"
+                      max="1000"
+                      step="50"
+                      value="100"
+                    /><output id="heatWindowSizeValue" for="heatWindowSize">100 kb</output
+                    ><span id="genomeWindowCount" class="gene-count" aria-live="polite"></span>
+                  </div>
+                  <div class="heat-window-size">
+                    <label for="heatMinSlider">MINIMUM MISMATCHES PER CELL · GENOMIC WINDOWS</label
+                    ><input
+                      id="heatMinSlider"
+                      type="range"
+                      min="1"
+                      max="100"
+                      step="1"
+                      value="1"
+                    /><input
+                      id="heatMinValue"
+                      type="number"
+                      min="1"
+                      step="1"
+                      value="1"
+                      aria-label="Minimum mismatches per heatmap cell"
+                    /><span id="heatMinBounds" class="heat-threshold-bounds"></span
+                    ><label class="heat-sync"
+                      ><input id="heatThresholdSync" type="checkbox" checked /> Synchronize
+                      thresholds for both heatmaps</label
+                    >
+                  </div>
+                  <div id="heatWindows"></div>
+                  <section class="heat-card">
+                    <h4>Mismatches by gene</h4>
+                    <p id="geneExplanation" class="cohort-note"></p>
+                    <div class="heat-view-mode">
+                      <label for="geneCompact"
+                        ><input id="geneCompact" type="checkbox" checked /> Fit to window</label
+                      >
+                      <div
+                        class="genome-height-controls"
+                        role="group"
+                        aria-label="Compact heatmap height"
+                      >
+                        <span>Height</span
+                        ><button
+                          id="geneHeightDecrease"
+                          type="button"
+                          aria-label="Decrease heatmap height"
+                        >
+                          −</button
+                        ><output id="geneHeightValue">50%</output
+                        ><button
+                          id="geneHeightIncrease"
+                          type="button"
+                          aria-label="Increase heatmap height"
+                        >
+                          +
+                        </button>
+                      </div>
+                      <div class="genome-height-controls" role="group" aria-label="Heatmap width">
+                        <span>Width</span>
+                        <button
+                          id="geneWidthDecrease"
+                          type="button"
+                          aria-label="Decrease heatmap width"
+                        >
+                          −
+                        </button>
+                        <output id="geneWidthValue">100%</output>
+                        <button
+                          id="geneWidthIncrease"
+                          type="button"
+                          aria-label="Increase heatmap width"
+                        >
+                          +
+                        </button>
+                        <small
+                          class="heat-size-reference"
+                          title="Height uses the window height. Width uses the available plot area."
+                          >% in this window</small
+                        >
+                      </div>
+                    </div>
+                    <div class="heat-window-size">
+                      <label for="geneHeatMinSlider">MINIMUM MISMATCHES PER CELL · GENES</label
+                      ><input
+                        id="geneHeatMinSlider"
+                        type="range"
+                        min="1"
+                        max="100"
+                        step="1"
+                        value="1"
+                      /><input
+                        id="geneHeatMinValue"
+                        type="number"
+                        min="1"
+                        step="1"
+                        value="1"
+                        aria-label="Minimum mismatches per gene heatmap cell"
+                      /><span id="geneHeatMinBounds" class="heat-threshold-bounds"></span
+                      ><span id="geneShownCount" class="gene-count" aria-live="polite"></span
+                      ><label class="heat-sync"
+                        ><input id="heatThresholdSyncGenes" type="checkbox" checked /> Synchronize
+                        thresholds for both heatmaps</label
+                      >
+                    </div>
+                    <div id="heatGenes"></div>
+                  </section>
+                  <section id="geneMismatchSection" class="heat-card">
+                    <h4>Mismatches within a gene · all pairs</h4>
+                    <p class="cohort-note">
+                      Select a gene to load its mismatch positions across all pairs.
+                    </p>
+                    <div class="gene-mismatch-controls">
+                      <label
+                        >GENE
+                        <select id="geneMismatchGene" disabled>
+                          <option>Select a gene in the heatmap</option>
+                        </select>
+                      </label>
+                    </div>
+                    <div class="heat-view-mode">
+                      <label for="geneDetailCompact"
+                        ><input id="geneDetailCompact" type="checkbox" checked /> Fit to
+                        window</label
+                      >
+                      <div
+                        class="genome-height-controls"
+                        role="group"
+                        aria-label="Gene mismatch table height"
+                      >
+                        <span>Height</span
+                        ><button
+                          id="geneDetailHeightDecrease"
+                          type="button"
+                          aria-label="Decrease table height"
+                        >
+                          −</button
+                        ><output id="geneDetailHeightValue">50%</output
+                        ><button
+                          id="geneDetailHeightIncrease"
+                          type="button"
+                          aria-label="Increase table height"
+                        >
+                          +
+                        </button>
+                      </div>
+                      <div
+                        class="genome-height-controls"
+                        role="group"
+                        aria-label="Gene mismatch table width"
+                      >
+                        <span>Width</span>
+                        <button
+                          id="geneDetailWidthDecrease"
+                          type="button"
+                          aria-label="Decrease table width"
+                        >
+                          −
+                        </button>
+                        <output id="geneDetailWidthValue">100%</output>
+                        <button
+                          id="geneDetailWidthIncrease"
+                          type="button"
+                          aria-label="Increase table width"
+                        >
+                          +
+                        </button>
+                        <small
+                          class="heat-size-reference"
+                          title="Height uses the window height. Width uses the available table area."
+                          >% in this window</small
+                        >
+                      </div>
+                      <label>
+                        <input id="geneDetailSortMean" type="checkbox" checked /> Sort by mean
+                        mismatches per pair ↓
+                      </label>
+                    </div>
+                    <div id="geneMismatchView" aria-live="polite"></div>
+                  </section>
+                  <section class="rare-section">
+                    <h3>Rare variants</h3>
+                    <label for="rarePairSlider">PAIR FOR RARE VARIANTS</label>
+                    <div class="rare-pair-slider">
+                      <input
+                        id="rarePairSlider"
+                        type="range"
+                        min="0"
+                        max="0"
+                        step="1"
+                        value="0"
+                        disabled
+                      /><output id="rarePairValue" for="rarePairSlider">No pair available</output>
+                    </div>
+                    <select id="mismatchTable" hidden></select>
+                    <p id="mismatchStatus" class="cohort-note" role="status"></p>
+                    <label for="rareThreshold">GNOMAD EXOME AF THRESHOLD (EXCLUSIVE)</label>
+                    <p id="rareThresholdSource" class="cohort-note"></p>
+                    <div class="rare-slider">
+                      <input
+                        id="rareThreshold"
+                        type="range"
+                        min="0"
+                        max="1"
+                        step="0.01"
+                        value="0.01"
+                      /><input
+                        id="rareThresholdNumber"
+                        type="number"
+                        min="0"
+                        max="1"
+                        step="0.01"
+                        value="0.01"
+                        aria-label="gnomAD exome AF threshold"
+                      /><output id="rareThresholdValue" for="rareThreshold" hidden>0.01</output
+                      ><button
+                        id="rareThresholdReset"
+                        type="button"
+                        class="rare-reset"
+                        title="Reset threshold to 0.01"
+                      >
+                        Reset
+                      </button>
+                    </div>
+                    <p id="rareStatus" class="cohort-note" role="status"></p>
+                    <div id="rareStats"></div>
+                    <div id="rareCharts" class="cohort-charts"></div>
+                  </section>
+                </section>
+                <figure id="distribFigure" class="distrib-figure" hidden>
+                  <figcaption>
+                    AMS reference distribution <span>(run output: plots/distrib.png)</span>
+                  </figcaption>
+                  <img id="distribImage" alt="AMS distribution from the selected run" />
+                </figure>
+              </section>
+              <section id="alloAffinitySection" class="module-section">
+                <div id="aamsPairControls" class="aams-pair-controls">
+                  <h2>Allo-Affinity</h2>
+                  <div id="aamsPairFields" class="pair-banner-fields">
+                    <label>
+                      <span>PAIR</span>
+                      <select
+                        id="aamsPairSearch"
+                        aria-label="Select an AAMS pair"
+                        aria-describedby="aamsPairHint"
+                      >
+                        <option value="">Select a pair</option>
+                      </select>
+                    </label>
+                    <div class="pair-counter">
+                      <span id="aamsPairCount" class="pair-count-text" aria-live="polite"></span>
+                      <button
+                        id="aamsPairsAll"
+                        type="button"
+                        class="pair-clear"
+                        aria-label="Clear AAMS pair selection"
+                        title="Clear selection"
+                        hidden
+                      >
+                        ×
+                      </button>
+                    </div>
+                  </div>
+                </div>
+                <p id="aamsPairHint" class="pair-selection-hint">
+                  Pairs can also be selected in charts and tables.
+                </p>
+                <div id="affinityComparison" class="affinity-comparison"></div>
+                <div id="affinityCharts" class="cohort-charts"></div>
+                <select id="cohortMetric" hidden></select>
+                <section id="peptideSection" class="peptide-section">
+                  <h3>Peptide summary</h3>
+                  <div class="peptide-cohort-controls">
+                    <div class="peptide-search-control">
+                      <label for="peptideHeatSearch">PEPTIDE SEARCH</label>
+                      <div class="filter-input peptide-search-input">
+                        <input id="peptideHeatSearch" type="search" placeholder="Sequence" /><button
+                          type="button"
+                          data-clear-text-filter
+                          aria-label="Clear peptide search"
+                        >
+                          ×
+                        </button>
+                      </div>
+                    </div>
+                    <button id="peptideFiltersReset" type="button" class="text-btn">
+                      Reset filters
+                    </button>
+                  </div>
+                  <p id="peptideStatus" class="cohort-note" role="status"></p>
+                  <div id="peptideStats"></div>
+                  <div id="peptideCharts" class="cohort-charts"></div>
+                  <div id="peptideDetails"></div>
+                  <section id="peptideHeatmapSection" class="heat-card">
+                    <h4>Peptide heatmap · AAMS</h4>
+                    <div class="heat-view-mode">
+                      <label for="peptideCompact"
+                        ><input id="peptideCompact" type="checkbox" checked /> Fit to window</label
+                      >
+                      <div
+                        class="genome-height-controls"
+                        role="group"
+                        aria-label="Compact heatmap height"
+                      >
+                        <span>Height</span
+                        ><button
+                          id="peptideHeightDecrease"
+                          type="button"
+                          aria-label="Decrease heatmap height"
+                        >
+                          −</button
+                        ><output id="peptideHeightValue">50%</output
+                        ><button
+                          id="peptideHeightIncrease"
+                          type="button"
+                          aria-label="Increase heatmap height"
+                        >
+                          +
+                        </button>
+                      </div>
+                      <div class="genome-height-controls" role="group" aria-label="Heatmap width">
+                        <span>Width</span>
+                        <button
+                          id="peptideWidthDecrease"
+                          type="button"
+                          aria-label="Decrease heatmap width"
+                        >
+                          −
+                        </button>
+                        <output id="peptideWidthValue">100%</output>
+                        <button
+                          id="peptideWidthIncrease"
+                          type="button"
+                          aria-label="Increase heatmap width"
+                        >
+                          +
+                        </button>
+                        <small
+                          class="heat-size-reference"
+                          title="Height uses the window height. Width uses the available plot area."
+                          >% in this window</small
+                        >
+                      </div>
+                    </div>
+                    <div class="peptide-search-control">
+                      <label for="peptideHeatLocalSearch">PEPTIDE SEARCH</label>
+                      <div class="filter-input peptide-search-input">
+                        <input
+                          id="peptideHeatLocalSearch"
+                          type="search"
+                          placeholder="Sequence"
+                        /><button
+                          type="button"
+                          data-clear-text-filter
+                          aria-label="Clear peptide search"
+                        >
+                          ×
+                        </button>
+                      </div>
+                    </div>
+                    <div class="heat-window-size">
+                      <label for="peptideHeatRank">MAXIMUM EL RANK</label
+                      ><input
+                        id="peptideHeatRank"
+                        type="range"
+                        min="0"
+                        max="2"
+                        step="0.01"
+                        value="2"
+                      /><input
+                        id="peptideHeatRankValue"
+                        type="number"
+                        min="0"
+                        max="2"
+                        step="0.01"
+                        value="2"
+                        aria-label="Maximum peptide EL rank"
+                      /><span id="peptideShownCount" class="gene-count" aria-live="polite"></span>
+                    </div>
+                    <div id="peptideHeatmap"></div>
+                  </section>
+                </section>
+              </section>
+              <section id="clinicalSection" class="module-section clinical-section">
+                <h2>Clinical metadata</h2>
+                <p>Import one row per pair to compare clinical variables with cohort scores.</p>
+                <div class="clinical-actions">
+                  <button id="clinicalGenerate" type="button" class="clinical-generate">
+                    Generate synthetic data</button
+                  ><label class="clinical-upload"
+                    >Import CSV or TSV<input
+                      id="clinicalFile"
+                      type="file"
+                      accept=".csv,.tsv,text/csv,text/tab-separated-values" /></label
+                  ><a href="example-metadata.csv" download>Download synthetic example</a>
+                </div>
+                <p id="clinicalSource" class="clinical-source" hidden></p>
+                <p id="clinicalStatus" class="cohort-note" role="status">
+                  No metadata imported. The example contains synthetic data.
+                </p>
+                <div id="clinicalControls" class="clinical-controls" hidden>
+                  <label>X VARIABLE<select id="clinicalX"></select></label
+                  ><label>SCORE<select id="clinicalY"></select></label
+                  ><label>COLOR BY<select id="clinicalColor"></select></label>
+                </div>
+                <div id="clinicalPatientControls" class="clinical-patient" hidden>
+                  <label for="clinicalPatient">PATIENT / PAIR</label>
+                  <div>
+                    <select id="clinicalPatient"></select
+                    ><button id="clinicalPatientOpen" type="button">View peptide details</button>
+                  </div>
+                </div>
+                <div id="clinicalChart"></div>
+                <section id="stratifiedSection" class="stratified-section" hidden>
+                  <h3>Score distributions by group</h3>
+                  <div class="stratified-controls">
+                    <label>SCORE<select id="strataScore"></select></label
+                    ><label
+                      >CHART<select id="strataPlot">
+                        <option value="histogram">Histogram</option>
+                        <option value="box">Boxplot</option>
+                        <option value="violin" selected>Violin plot</option>
+                      </select></label
+                    >
+                  </div>
+                  <fieldset id="strataFields"><legend>STRATIFY BY</legend></fieldset>
+                  <p id="strataStatus" class="cohort-note" role="status"></p>
+                  <div id="strataChart"></div>
+                </section>
+                <div id="clinicalCorrelations" hidden></div>
+                <div id="clinicalPreview"></div>
+              </section>
+              <div class="cohort-selection">
+                <span id="cohortSelection"></span
+                ><button id="cohortReset" class="text-btn" hidden>Clear selection</button>
+              </div>
+            </section>
+            <p id="cohortUnavailable" class="cohort-unavailable" hidden>
+              No cohort score tables in this run.
+            </p>
+          </div>
+        </section>
+      </div>
+    </main>
+    <script src="app.js"></script>
+  </body>
+</html>
